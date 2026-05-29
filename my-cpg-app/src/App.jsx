@@ -289,7 +289,7 @@ export default function App() {
     const controller = new AbortController();
     abortRef.current = controller;
 
-try {
+    try {
       // ប្តូរ URL មកហៅ Function របស់ Netlify វិញ
       const resp = await fetch("/.netlify/functions/getProtocol", {
         method: "POST",
@@ -320,8 +320,8 @@ try {
     } finally {
       setLoading(false);
     }
+  } // <--- នេះជាកន្លែងដែលបាត់សញ្ញា } មុននេះ ឥឡូវខ្ញុំថែមវាចូលឱ្យវិញហើយ!
 
-    
   function renderMarkdown(text) {
     if (!text) return null;
     const lines = text.split("\n");
