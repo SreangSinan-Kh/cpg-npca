@@ -7,33 +7,72 @@ export async function handler(event, context) {
   try {
     const requestBody = JSON.parse(event.body);
 
-    // ហៅទៅកាន់ API របស់ Anthropic (Claude)
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
+    // ទាញយក API Key របស់ Gemini ពី Netlify Environment Variables
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    if (!apiKey) {
+      return { 
+        statusCode: 500, 
+        body: JSON.stringify({ error: { message: "មិនទាន់មាន GEMINI_API_KEY នៅក្នុង Netlify ទេ" } }) 
+      };
+    }
+
+    // កំណត់ Model និង URL របស់ Google Gemini API
+    const model = "gemini-1.5-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    // រៀបចំទិន្នន័យ (Payload) ពីទម្រង់ចាស់ ទៅជាទម្រង់ដែល Google Gemini ត្រូវការ
+    const geminiPayload = {
+      systemInstruction: {
+        parts: [{ text: requestBody.system || "" }]
+      },
+      contents: requestBody.messages.map(msg => ({
+        role: msg.role === "user" ? "user" : "model",
+        parts: [{ text: msg.content }]
+      })),
+      generationConfig: {
+        maxOutputTokens: 2048, // អនុញ្ញាតឱ្យ Gemini សរសេរចម្លើយបានវែងជាងមុន
+      }
+    };
+
+    // ហៅទៅកាន់ API របស់ Google
+    const response = await fetch(url, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY, // ទាញយក API Key ពី Netlify Environment Variables
-        "anthropic-version": "2023-06-01"
+        "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        model: requestBody.model || "claude-3-sonnet-20240229", // ប្រើ Model ដែលបោះពី Frontend ឬ Default
-        max_tokens: 1000,
-        system: requestBody.system,
-        messages: requestBody.messages
-      })
+      body: JSON.stringify(geminiPayload)
     });
 
     const data = await response.json();
 
-    // បោះទិន្នន័យត្រឡប់ទៅឱ្យ Frontend (App.jsx) វិញ
+    // ប្រសិនបើមាន Error ពីខាង Google API
+    if (data.error) {
+      return {
+        statusCode: response.status,
+        body: JSON.stringify({ error: { message: data.error.message } })
+      };
+    }
+
+    // ទាញយកអត្ថបទចម្លើយពី Gemini
+    const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || "មិនមានចម្លើយតបវិញទេ";
+
+    // បំប្លែងទម្រង់ចម្លើយត្រឡប់ទៅវិញ ឱ្យដូចទម្រង់ Claude ដែល App.jsx កំពុងរង់ចាំទទួល
+    const formattedResponse = {
+      content: [
+        { text: responseText }
+      ]
+    };
+
     return {
       statusCode: 200,
-      body: JSON.stringify(data)
+      body: JSON.stringify(formattedResponse)
     };
+
   } catch (error) {
     return { 
       statusCode: 500, 
-      body: JSON.stringify({ error: error.message }) 
+      body: JSON.stringify({ error: { message: error.message } }) 
     };
   }
 }
